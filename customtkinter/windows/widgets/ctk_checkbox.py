@@ -28,7 +28,6 @@ class CTkCheckBox(CTkBaseClass):
                  fg_color: Optional[Union[str, Tuple[str, str]]] = None,
                  hover_color: Optional[Union[str, Tuple[str, str]]] = None,
                  border_color: Optional[Union[str, Tuple[str, str]]] = None,
-                 highlight_color: Optional[Union[str, Tuple[str, str]]] = None,
                  checkmark_color: Optional[Union[str, Tuple[str, str]]] = None,
                  text_color: Optional[Union[str, Tuple[str, str]]] = None,
                  text_color_disabled: Optional[Union[str, Tuple[str, str]]] = None,
@@ -42,6 +41,7 @@ class CTkCheckBox(CTkBaseClass):
                  onvalue: Union[int, str] = 1,
                  offvalue: Union[int, str] = 0,
                  variable: Union[tkinter.Variable, None] = None,
+                 highlight_color: Optional[Union[str, Tuple[str, str]]] = None,
                  **kwargs):
 
         # transfer basic functionality (_bg_color, size, __appearance_mode, scaling) to CTkBaseClass
@@ -189,7 +189,7 @@ class CTkCheckBox(CTkBaseClass):
         requires_recoloring_1 = self._draw_engine.draw_rounded_rect_with_border(self._apply_widget_scaling(self._checkbox_width),
                                                                                 self._apply_widget_scaling(self._checkbox_height),
                                                                                 self._apply_widget_scaling(self._corner_radius),
-                                                                                self._apply_widget_scaling(self._border_width))
+                                                                                self._apply_widget_scaling(self._current_border_width()))
 
         if self._check_state is True:
             requires_recoloring_2 = self._draw_engine.draw_checkmark(self._apply_widget_scaling(self._checkbox_width),
@@ -403,7 +403,7 @@ class CTkCheckBox(CTkBaseClass):
                 self._canvas.itemconfig("inner_parts",
                                         fill=self._apply_appearance_mode(self._hover_color),
                                         outline=self._apply_appearance_mode(self._hover_color))
-                border_color = self._highlight_color if self._has_focus else self._hover_color  # only enabled boxes get hover
+                border_color = self._highlight_color if self._shows_focus() else self._hover_color
                 self._canvas.itemconfig("border_parts",
                                         fill=self._apply_appearance_mode(border_color),
                                         outline=self._apply_appearance_mode(border_color))
@@ -428,11 +428,18 @@ class CTkCheckBox(CTkBaseClass):
                                     fill=self._apply_appearance_mode(self._current_border_color()),
                                     outline=self._apply_appearance_mode(self._current_border_color()))
 
+    def _shows_focus(self) -> bool:
+        """ an enabled checkbox with the keyboard focus shows a wider border in highlight_color """
+        return self._has_focus and self._state == tkinter.NORMAL
+
     def _current_border_color(self):
-        """ the border shows highlight_color while the enabled checkbox has the keyboard focus """
-        if self._has_focus and self._state == tkinter.NORMAL:
+        if self._shows_focus():
             return self._highlight_color
         return self._fg_color if self._check_state is True else self._border_color
+
+    def _current_border_width(self):
+        # 2 px wider, because a color change alone is hard to see on an unchecked box
+        return self._border_width + 2 if self._shows_focus() else self._border_width
 
     def _set_takefocus(self):
         """ only an enabled checkbox is a Tab stop, with the text label as its one focus target """
@@ -440,15 +447,11 @@ class CTkCheckBox(CTkBaseClass):
 
     def _on_focus_in(self, event=0):
         self._has_focus = True
-        self._update_border_color()
+        self._draw()
 
     def _on_focus_out(self, event=0):
         self._has_focus = False
-        self._update_border_color()
-
-    def _update_border_color(self):
-        border_color = self._apply_appearance_mode(self._current_border_color())
-        self._canvas.itemconfig("border_parts", fill=border_color, outline=border_color)
+        self._draw()
 
     def _variable_callback(self, var_name, index, mode):
         if not self._variable_callback_blocked:

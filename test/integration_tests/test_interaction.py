@@ -202,10 +202,17 @@ def test_textbox_typing(frame, place):
     assert textbox.get("1.0", "end-1c") == "hello"
 
 
-def press(widget, keysym):
-    """ a key press on widget after giving it the keyboard focus, like type_text """
+def give_focus(widget):
+    """ Tk sends key events to the focus widget, so these tests need the real keyboard focus """
     widget.focus_force()
     update(widget)
+    if widget.focus_get() != widget:  # for example while another program on the desktop has the focus
+        pytest.skip("the window system didn't give the test window the keyboard focus")
+
+
+def press(widget, keysym):
+    """ a key press on widget after giving it the keyboard focus, like type_text """
+    give_focus(widget)
     widget.event_generate("<KeyPress>", keysym=keysym)
     update(widget)
 
@@ -221,6 +228,12 @@ def tab_order(start, count):
 
 def border_fill(checkbox):
     return checkbox._canvas.itemcget(checkbox._canvas.find_withtag("border_parts")[-1], "fill")
+
+
+def inner_width(checkbox):
+    """ the width of the area inside the border, which gets smaller when the border gets wider """
+    left, _, right, _ = checkbox._canvas.bbox("inner_parts")
+    return right - left
 
 
 def test_checkbox_is_one_tab_stop(frame, place):
@@ -241,12 +254,15 @@ def test_space_toggles_checkbox_like_a_click(frame, place):
     assert (checkbox.get(), variable.get(), len(command.calls)) == ("off", "off", 2)
 
 
-def test_space_still_toggles_after_unbind(frame, place):
-    checkbox = place(customtkinter.CTkCheckBox(frame))
-    checkbox.bind("<space>", print)
-    checkbox.unbind("<space>")  # removes the user callback and restores the internal one
+def test_space_runs_the_command_once_with_user_bindings(frame, place):
+    command, user_callback = Recorder(), Recorder()
+    checkbox = place(customtkinter.CTkCheckBox(frame, command=command))
+    checkbox.bind("<space>", user_callback)
     press(checkbox._text_label, "space")
-    assert checkbox.get() == 1
+    assert (checkbox.get(), len(command.calls), len(user_callback.calls)) == (1, 1, 1)
+    checkbox.unbind("<space>")  # removes the user callback and restores the internal one, once
+    press(checkbox._text_label, "space")
+    assert (checkbox.get(), len(command.calls), len(user_callback.calls)) == (0, 2, 1)
 
 
 def test_disabled_checkbox_is_skipped_and_ignores_space(frame, place):
@@ -269,27 +285,50 @@ def test_focus_highlight_restores_the_configured_border_color(frame, place):
     other = place(customtkinter.CTkEntry(frame))
     checkbox = place(customtkinter.CTkCheckBox(frame, fg_color="#0000aa", border_color="#112233",
                                                highlight_color="#ff0000", text_color="#445566"))
-    checkbox._text_label.focus_force()
-    update(frame, 0.05)
+    unfocused_width = inner_width(checkbox)
+    give_focus(checkbox._text_label)
     assert border_fill(checkbox) == "#ff0000"
+    assert inner_width(checkbox) < unfocused_width  # the border is wider
     assert checkbox._text_label.cget("fg") == "#445566"  # the text color stays the same
-    other._entry.focus_force()
-    update(frame, 0.05)
+    give_focus(other._entry)
     assert border_fill(checkbox) == "#112233"
-    assert checkbox.cget("border_color") == "#112233"
+    assert inner_width(checkbox) == unfocused_width
+    assert (checkbox.cget("border_color"), checkbox.cget("border_width")) == ("#112233", 3)
 
     # a checked box draws its border in fg_color, and the highlight replaces it while focused, also during hover
     checkbox.select()
-    checkbox._text_label.focus_force()
-    update(frame, 0.05)
+    give_focus(checkbox._text_label)
     assert border_fill(checkbox) == "#ff0000"
     mouse(checkbox, 8, checkbox.winfo_height() // 2, "<Enter>")
     assert border_fill(checkbox) == "#ff0000"
     mouse(checkbox, 8, checkbox.winfo_height() // 2, "<Leave>")
     assert border_fill(checkbox) == "#ff0000"
-    other._entry.focus_force()
-    update(frame, 0.05)
+    give_focus(other._entry)
     assert border_fill(checkbox) == "#0000aa"
+
+
+def test_disabling_a_focused_checkbox_removes_the_highlight(frame, place):
+    command = Recorder()
+    other = place(customtkinter.CTkEntry(frame))
+    checkbox = place(customtkinter.CTkCheckBox(frame, command=command, border_color="#112233", highlight_color="#ff0000"))
+    unfocused_width = inner_width(checkbox)
+    give_focus(checkbox._text_label)
+    assert border_fill(checkbox) == "#ff0000"
+
+    checkbox.configure(state="disabled")  # Tk keeps the focus on the label
+    update(frame)
+    assert border_fill(checkbox) == "#112233"
+    assert inner_width(checkbox) == unfocused_width
+    press(checkbox._text_label, "space")
+    assert checkbox.get() == 0
+    assert command.calls == []
+    assert tab_order(other._entry, 1) == [other._entry]  # the disabled checkbox isn't a Tab stop
+
+    checkbox.configure(state="normal")  # still focused, so the highlight comes back
+    update(frame)
+    assert border_fill(checkbox) == "#ff0000"
+    press(checkbox._text_label, "space")
+    assert (checkbox.get(), len(command.calls)) == (1, 1)
 
 
 # ---------------------------------------------------------------- segmented button and tabview
