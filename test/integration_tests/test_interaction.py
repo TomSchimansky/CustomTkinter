@@ -202,6 +202,96 @@ def test_textbox_typing(frame, place):
     assert textbox.get("1.0", "end-1c") == "hello"
 
 
+def press(widget, keysym):
+    """ a key press on widget after giving it the keyboard focus, like type_text """
+    widget.focus_force()
+    update(widget)
+    widget.event_generate("<KeyPress>", keysym=keysym)
+    update(widget)
+
+
+def tab_order(start, count):
+    """ the widgets that Tab visits after start, computed with the same rules as the <Tab> binding """
+    order, widget = [], start
+    for _ in range(count):
+        widget = widget.tk_focusNext()
+        order.append(widget)
+    return order
+
+
+def border_fill(checkbox):
+    return checkbox._canvas.itemcget(checkbox._canvas.find_withtag("border_parts")[-1], "fill")
+
+
+def test_checkbox_is_one_tab_stop(frame, place):
+    first = place(customtkinter.CTkEntry(frame))
+    checkbox = place(customtkinter.CTkCheckBox(frame, text="check"))
+    last = place(customtkinter.CTkEntry(frame))
+    assert tab_order(first._entry, 3) == [checkbox._text_label, last._entry, first._entry]
+    assert last._entry.tk_focusPrev() == checkbox._text_label  # Shift+Tab
+
+
+def test_space_toggles_checkbox_like_a_click(frame, place):
+    command = Recorder()
+    variable = tkinter.StringVar(frame, "off")
+    checkbox = place(customtkinter.CTkCheckBox(frame, command=command, variable=variable, onvalue="on", offvalue="off"))
+    press(checkbox._text_label, "space")
+    assert (checkbox.get(), variable.get(), len(command.calls)) == ("on", "on", 1)
+    press(checkbox._text_label, "space")
+    assert (checkbox.get(), variable.get(), len(command.calls)) == ("off", "off", 2)
+
+
+def test_space_still_toggles_after_unbind(frame, place):
+    checkbox = place(customtkinter.CTkCheckBox(frame))
+    checkbox.bind("<space>", print)
+    checkbox.unbind("<space>")  # removes the user callback and restores the internal one
+    press(checkbox._text_label, "space")
+    assert checkbox.get() == 1
+
+
+def test_disabled_checkbox_is_skipped_and_ignores_space(frame, place):
+    command = Recorder()
+    first = place(customtkinter.CTkEntry(frame))
+    checkbox = place(customtkinter.CTkCheckBox(frame, state="disabled", command=command, highlight_color="#ff0000"))
+    last = place(customtkinter.CTkEntry(frame))
+    assert tab_order(first._entry, 1) == [last._entry]
+    press(checkbox._text_label, "space")  # focus can still be set by code, for example with focus_set()
+    assert checkbox.get() == 0
+    assert command.calls == []
+    assert border_fill(checkbox) != "#ff0000"  # a disabled checkbox doesn't look focused
+    checkbox.configure(state="normal")
+    assert tab_order(first._entry, 1) == [checkbox._text_label]
+    checkbox.configure(state="disabled")
+    assert tab_order(first._entry, 1) == [last._entry]
+
+
+def test_focus_highlight_restores_the_configured_border_color(frame, place):
+    other = place(customtkinter.CTkEntry(frame))
+    checkbox = place(customtkinter.CTkCheckBox(frame, fg_color="#0000aa", border_color="#112233",
+                                               highlight_color="#ff0000", text_color="#445566"))
+    checkbox._text_label.focus_force()
+    update(frame, 0.05)
+    assert border_fill(checkbox) == "#ff0000"
+    assert checkbox._text_label.cget("fg") == "#445566"  # the text color stays the same
+    other._entry.focus_force()
+    update(frame, 0.05)
+    assert border_fill(checkbox) == "#112233"
+    assert checkbox.cget("border_color") == "#112233"
+
+    # a checked box draws its border in fg_color, and the highlight replaces it while focused, also during hover
+    checkbox.select()
+    checkbox._text_label.focus_force()
+    update(frame, 0.05)
+    assert border_fill(checkbox) == "#ff0000"
+    mouse(checkbox, 8, checkbox.winfo_height() // 2, "<Enter>")
+    assert border_fill(checkbox) == "#ff0000"
+    mouse(checkbox, 8, checkbox.winfo_height() // 2, "<Leave>")
+    assert border_fill(checkbox) == "#ff0000"
+    other._entry.focus_force()
+    update(frame, 0.05)
+    assert border_fill(checkbox) == "#0000aa"
+
+
 # ---------------------------------------------------------------- segmented button and tabview
 
 def test_segmented_button_click(frame, place):

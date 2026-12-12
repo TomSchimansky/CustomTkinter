@@ -41,6 +41,7 @@
     "border_width": 3,
     "fg_color": ["#EFB951", "#ECA607"],
     "border_color": ["#3E454A", "#949A9F"],
+    "highlight_color": ["gray10", "#DCE4EE"],
     "hover_color": ["#DBA220", "#B57F05"],
     "checkmark_color": ["#DCE4EE", "gray90"],
     "text_color": ["gray10", "#DCE4EE"],

@@ -40,6 +40,10 @@ class ThemeManager:
         # fix name inconsistencies
         if "CTkCheckbox" in cls.theme.keys():
             cls.theme["CTkCheckBox"] = cls.theme.pop("CTkCheckbox")
+        if "CTkCheckBox" in cls.theme.keys():
+            if "highlight_color" not in cls.theme["CTkCheckBox"].keys():
+                # themes from before the keyboard focus highlight use the text color, which contrasts with the background
+                cls.theme["CTkCheckBox"]["highlight_color"] = cls.theme["CTkCheckBox"]["text_color"]
         if "CTkRadiobutton" in cls.theme.keys():
             cls.theme["CTkRadioButton"] = cls.theme.pop("CTkRadiobutton")
         if "CTkLabel" in cls.theme.keys():
