@@ -41,6 +41,7 @@ class CTkCheckBox(CTkBaseClass):
                  onvalue: Union[int, str] = 1,
                  offvalue: Union[int, str] = 0,
                  variable: Union[tkinter.Variable, None] = None,
+                 highlight_color: Optional[Union[str, Tuple[str, str]]] = None,
                  **kwargs):
 
         # transfer basic functionality (_bg_color, size, __appearance_mode, scaling) to CTkBaseClass
@@ -54,6 +55,7 @@ class CTkCheckBox(CTkBaseClass):
         self._fg_color = ThemeManager.theme["CTkCheckBox"]["fg_color"] if fg_color is None else self._check_color_type(fg_color)
         self._hover_color = ThemeManager.theme["CTkCheckBox"]["hover_color"] if hover_color is None else self._check_color_type(hover_color)
         self._border_color = ThemeManager.theme["CTkCheckBox"]["border_color"] if border_color is None else self._check_color_type(border_color)
+        self._highlight_color = ThemeManager.theme["CTkCheckBox"]["highlight_color"] if highlight_color is None else self._check_color_type(highlight_color)
         self._checkmark_color = ThemeManager.theme["CTkCheckBox"]["checkmark_color"] if checkmark_color is None else self._check_color_type(checkmark_color)
 
         # shape
@@ -76,6 +78,7 @@ class CTkCheckBox(CTkBaseClass):
         self._state = state
         self._hover = hover
         self._check_state = False
+        self._has_focus = False
 
         self._onvalue = onvalue
         self._offvalue = offvalue
@@ -113,6 +116,7 @@ class CTkCheckBox(CTkBaseClass):
                                          textvariable=self._textvariable)
         self._text_label.grid(row=0, column=2, sticky="w")
         self._text_label["anchor"] = "w"
+        self._set_takefocus()
 
         # register variable callback and set state according to variable
         if self._variable is not None and self._variable != "":
@@ -134,6 +138,12 @@ class CTkCheckBox(CTkBaseClass):
         if sequence is None or sequence == "<Button-1>":
             self._canvas.bind("<Button-1>", self.toggle)
             self._text_label.bind("<Button-1>", self.toggle)
+        if sequence is None or sequence == "<space>":
+            self._text_label.bind("<space>", self.toggle)
+        if sequence is None or sequence == "<FocusIn>":
+            self._text_label.bind("<FocusIn>", self._on_focus_in)
+        if sequence is None or sequence == "<FocusOut>":
+            self._text_label.bind("<FocusOut>", self._on_focus_out)
 
     def _set_scaling(self, *args, **kwargs):
         super()._set_scaling(*args, **kwargs)
@@ -179,7 +189,7 @@ class CTkCheckBox(CTkBaseClass):
         requires_recoloring_1 = self._draw_engine.draw_rounded_rect_with_border(self._apply_widget_scaling(self._checkbox_width),
                                                                                 self._apply_widget_scaling(self._checkbox_height),
                                                                                 self._apply_widget_scaling(self._corner_radius),
-                                                                                self._apply_widget_scaling(self._border_width))
+                                                                                self._apply_widget_scaling(self._current_border_width()))
 
         if self._check_state is True:
             requires_recoloring_2 = self._draw_engine.draw_checkmark(self._apply_widget_scaling(self._checkbox_width),
@@ -198,8 +208,8 @@ class CTkCheckBox(CTkBaseClass):
                                         outline=self._apply_appearance_mode(self._fg_color),
                                         fill=self._apply_appearance_mode(self._fg_color))
                 self._canvas.itemconfig("border_parts",
-                                        outline=self._apply_appearance_mode(self._fg_color),
-                                        fill=self._apply_appearance_mode(self._fg_color))
+                                        outline=self._apply_appearance_mode(self._current_border_color()),
+                                        fill=self._apply_appearance_mode(self._current_border_color()))
 
                 if "create_line" in self._canvas.gettags("checkmark"):
                     self._canvas.itemconfig("checkmark", fill=self._apply_appearance_mode(self._checkmark_color))
@@ -210,8 +220,8 @@ class CTkCheckBox(CTkBaseClass):
                                         outline=self._apply_appearance_mode(self._bg_color),
                                         fill=self._apply_appearance_mode(self._bg_color))
                 self._canvas.itemconfig("border_parts",
-                                        outline=self._apply_appearance_mode(self._border_color),
-                                        fill=self._apply_appearance_mode(self._border_color))
+                                        outline=self._apply_appearance_mode(self._current_border_color()),
+                                        fill=self._apply_appearance_mode(self._current_border_color()))
 
             if self._state == tkinter.DISABLED:
                 self._text_label.configure(fg=(self._apply_appearance_mode(self._text_color_disabled)))
@@ -253,6 +263,10 @@ class CTkCheckBox(CTkBaseClass):
             self._border_color = self._check_color_type(kwargs.pop("border_color"))
             require_redraw = True
 
+        if "highlight_color" in kwargs:
+            self._highlight_color = self._check_color_type(kwargs.pop("highlight_color"))
+            require_redraw = True
+
         if "checkmark_color" in kwargs:
             self._checkmark_color = self._check_color_type(kwargs.pop("checkmark_color"))
             require_redraw = True
@@ -284,6 +298,7 @@ class CTkCheckBox(CTkBaseClass):
         if "state" in kwargs:
             self._state = kwargs.pop("state")
             self._set_cursor()
+            self._set_takefocus()
             require_redraw = True
 
         if "hover" in kwargs:
@@ -329,6 +344,8 @@ class CTkCheckBox(CTkBaseClass):
             return self._hover_color
         elif attribute_name == "border_color":
             return self._border_color
+        elif attribute_name == "highlight_color":
+            return self._highlight_color
         elif attribute_name == "checkmark_color":
             return self._checkmark_color
         elif attribute_name == "text_color":
@@ -386,9 +403,10 @@ class CTkCheckBox(CTkBaseClass):
                 self._canvas.itemconfig("inner_parts",
                                         fill=self._apply_appearance_mode(self._hover_color),
                                         outline=self._apply_appearance_mode(self._hover_color))
+                border_color = self._highlight_color if self._shows_focus() else self._hover_color
                 self._canvas.itemconfig("border_parts",
-                                        fill=self._apply_appearance_mode(self._hover_color),
-                                        outline=self._apply_appearance_mode(self._hover_color))
+                                        fill=self._apply_appearance_mode(border_color),
+                                        outline=self._apply_appearance_mode(border_color))
             else:
                 self._canvas.itemconfig("inner_parts",
                                         fill=self._apply_appearance_mode(self._hover_color),
@@ -400,15 +418,40 @@ class CTkCheckBox(CTkBaseClass):
                                     fill=self._apply_appearance_mode(self._fg_color),
                                     outline=self._apply_appearance_mode(self._fg_color))
             self._canvas.itemconfig("border_parts",
-                                    fill=self._apply_appearance_mode(self._fg_color),
-                                    outline=self._apply_appearance_mode(self._fg_color))
+                                    fill=self._apply_appearance_mode(self._current_border_color()),
+                                    outline=self._apply_appearance_mode(self._current_border_color()))
         else:
             self._canvas.itemconfig("inner_parts",
                                     fill=self._apply_appearance_mode(self._bg_color),
                                     outline=self._apply_appearance_mode(self._bg_color))
             self._canvas.itemconfig("border_parts",
-                                    fill=self._apply_appearance_mode(self._border_color),
-                                    outline=self._apply_appearance_mode(self._border_color))
+                                    fill=self._apply_appearance_mode(self._current_border_color()),
+                                    outline=self._apply_appearance_mode(self._current_border_color()))
+
+    def _shows_focus(self) -> bool:
+        """ an enabled checkbox with the keyboard focus shows a wider border in highlight_color """
+        return self._has_focus and self._state == tkinter.NORMAL
+
+    def _current_border_color(self):
+        if self._shows_focus():
+            return self._highlight_color
+        return self._fg_color if self._check_state is True else self._border_color
+
+    def _current_border_width(self):
+        # 2 px wider, because a color change alone is hard to see on an unchecked box
+        return self._border_width + 2 if self._shows_focus() else self._border_width
+
+    def _set_takefocus(self):
+        """ only an enabled checkbox is a Tab stop, with the text label as its one focus target """
+        self._text_label.configure(takefocus=1 if self._state == tkinter.NORMAL else 0)
+
+    def _on_focus_in(self, event=0):
+        self._has_focus = True
+        self._draw()
+
+    def _on_focus_out(self, event=0):
+        self._has_focus = False
+        self._draw()
 
     def _variable_callback(self, var_name, index, mode):
         if not self._variable_callback_blocked:

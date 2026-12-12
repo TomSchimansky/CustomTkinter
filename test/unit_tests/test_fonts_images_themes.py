@@ -335,6 +335,25 @@ def test_custom_theme_file(tmp_path, frame):
     update(frame)
 
 
+@pytest.mark.parametrize("theme_name", ["blue", "green", "gold", "dark-blue"])
+def test_built_in_themes_define_checkbox_highlight_color(theme_name):
+    with open(os.path.join(THEMES_DIR, f"{theme_name}.json")) as file:
+        checkbox_theme = json.load(file)["CTkCheckBox"]
+    assert isinstance(checkbox_theme["highlight_color"], list) and len(checkbox_theme["highlight_color"]) == 2
+
+
+def test_custom_theme_without_checkbox_highlight_color(tmp_path, frame):
+    def change(theme):
+        theme["CTkCheckBox"].pop("highlight_color", None)  # a theme from before the focus highlight
+
+    customtkinter.set_default_color_theme(write_custom_theme(tmp_path, change))
+    assert ThemeManager.theme["CTkCheckBox"]["highlight_color"] == ThemeManager.theme["CTkCheckBox"]["text_color"]
+    checkbox = customtkinter.CTkCheckBox(frame)
+    checkbox.pack()
+    update(frame)
+    assert checkbox.cget("highlight_color") == ThemeManager.theme["CTkCheckBox"]["text_color"]
+
+
 def test_save_custom_theme(tmp_path):
     path = write_custom_theme(tmp_path, lambda theme: None)
     customtkinter.set_default_color_theme(path)
