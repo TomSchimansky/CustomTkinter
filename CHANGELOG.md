@@ -40,6 +40,7 @@ ToDo:
  - CTkInputDialog failed with "grab failed: window not viewable" on window managers that show the window later (#1722)
  - CTk and CTkToplevel lost track of the window size after an app bound <Configure> to the window
  - Every CTkToplevel added another global <Button-1> focus handler
+ - Tab stopped twice on CTkLabel widgets with takefocus=True and focus event bindings (#2803)
  - Font tuples with several styles in one string, like ("Arial", 14, "bold italic"), raised "unknown font style"
  - CTkFont.copy() raised a TypeError
  - A font tuple without size raised a KeyError
