@@ -701,6 +701,16 @@ class TestCTkTextbox:
 # ---------------------------------------------------------------- CTkLabel and CTkFrame
 
 class TestCTkLabel:
+    def test_tab_order_with_focus_binding(self, frame):
+        first = customtkinter.CTkLabel(frame, takefocus=True)
+        second = customtkinter.CTkLabel(frame, takefocus=True)
+        for label in (first, second):
+            label.pack()
+            label.bind("<FocusIn>", lambda event: None)
+        update(frame)
+        assert first._label.tk_focusNext() is second._label
+        assert second._label.tk_focusPrev() is first._label
+
     def test_text_and_wraplength(self, frame):
         label = customtkinter.CTkLabel(frame, text="a long text that wraps into several lines", wraplength=60)
         label.pack()
