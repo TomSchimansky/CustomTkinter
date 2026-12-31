@@ -144,6 +144,10 @@ class CTkScalingBaseClass:
     def _apply_geometry_scaling(self, geometry_string: str) -> str:
         assert self.__scaling_type == "window"
 
+        # Tk uses an empty geometry to restore the natural window size.
+        if geometry_string == "":
+            return ""
+
         width, height, x, y = self._parse_geometry_string(geometry_string)
 
         if x is None and y is None:  # no <x> and <y> in geometry_string
